@@ -34,9 +34,13 @@ class OtpViewModel @Inject constructor(
     }
 
     fun copy(messageId: Long, code: String) {
-        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-        clipboard.setPrimaryClip(sensitiveOtpClip(code))
-        viewModelScope.launch { dao.incrementCopyCount(messageId) }
+        viewModelScope.launch {
+            val row = dao.get(messageId) ?: return@launch
+            if (!row.isVisibleAt(System.currentTimeMillis()) || row.code != code) return@launch
+            val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@launch
+            clipboard.setPrimaryClip(sensitiveOtpClip(row.code))
+            dao.incrementCopyCount(messageId)
+        }
     }
 
     fun dismiss(messageId: Long) = viewModelScope.launch { dao.dismiss(messageId) }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.4
+
+- Added a searchable pinned-message library and full conversation search with exact message jumps.
+- Improved delivery and pickup OTP recognition and seven-day retention without automatic deletion of delivery messages.
+- Added synthetic regression coverage for navigation, saved messages, and OTP retention.
+
+
 ## 2.3.3
 
 - Updated the conversation layout for keyboard changes and long phone numbers.

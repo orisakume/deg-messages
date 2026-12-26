@@ -27,6 +27,19 @@ class OtpExpirationTest {
         assertEquals(listOf(record), listOf(record, record.copy(copyCount = 4)).visibleAt(now))
     }
 
+    @Test
+    fun deliveryCodeRemainsAvailableAfterMultipleCopiesAndThreeDays() {
+        val start = 1_800_000_000_000L
+        val record = OtpRecordEntity(
+            messageId = 2, code = "001234", sender = "SYNTHETIC-CARRIER", detectedAt = start,
+            expiresAt = start + 7 * OtpRecordEntity.EXPIRATION_MS, copyCount = 10,
+        )
+        assertTrue(record.isDeliveryCode())
+        assertTrue(record.isVisibleAt(start + 3 * OtpRecordEntity.EXPIRATION_MS))
+        assertFalse(record.isVisibleAt(start + 7 * OtpRecordEntity.EXPIRATION_MS))
+        assertFalse(record.copy(dismissed = true).isVisibleAt(start))
+    }
+
     private fun otp(expiresAt: Long) = OtpRecordEntity(
         messageId = 1,
         code = "AB12",

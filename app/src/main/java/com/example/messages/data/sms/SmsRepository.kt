@@ -31,6 +31,7 @@ import com.example.messages.core.database.SmsSendTrackingDao
 import com.example.messages.core.database.OtpRecordDao
 import com.example.messages.core.database.OtpRecordEntity
 import com.example.messages.data.otp.OtpDetector
+import com.example.messages.data.otp.DeliveryOtpPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -142,6 +143,21 @@ class SmsRepository @Inject constructor(
             .map { readThread(threadId, limit) }
             .distinctUntilChanged()
 
+    /** Only IDs are pinned in Room. Deleted/missing provider rows cannot appear in this library. */
+    fun observePinnedMessages(): Flow<List<SmsRecord>> =
+        messageRecords.combine(messageMetadataDao.observeAll()) { records, metadata ->
+            withContext(Dispatchers.Default) {
+                MessageLookup.results(records, "", pinnedIds = metadata.filter { it.pinned }.map { it.messageId }.toSet())
+            }
+        }.distinctUntilChanged()
+
+    /** Search the complete original thread, not just the currently loaded 50-message page. */
+    fun observeThreadMatches(threadId: Long, query: String): Flow<List<SmsRecord>> =
+        if (query.isBlank()) flow { emit(emptyList()) }
+        else observeThread(threadId).mapLatest { records ->
+            withContext(Dispatchers.Default) { MessageLookup.results(records, query, threadId = threadId) }
+        }
+
     fun observeMessageMetadata(): Flow<List<MessageMetadataEntity>> = messageMetadataDao.observeAll()
     fun observeConversationMetadata(threadId: Long) = conversationMetadataDao.observe(threadId).distinctUntilChanged()
 
@@ -149,21 +165,21 @@ class SmsRepository @Inject constructor(
         withContext(Dispatchers.IO) { readThread(threadId, limit) }
 
     suspend fun indexHistoricalOtpMessages() = withContext(Dispatchers.IO) {
-        val earliest = (System.currentTimeMillis() - OtpRecordEntity.EXPIRATION_MS).toString()
+        val now = System.currentTimeMillis()
+        val earliest = (now - DeliveryOtpPolicy.DELIVERY_RETENTION_MS).toString()
         val spamIds = conversationMetadataDao.observeAll().first().filter { it.spam }.map { it.threadId }.toSet()
         readRecords(Telephony.Sms.Inbox.CONTENT_URI, "${Telephony.Sms.DATE}>?", arrayOf(earliest), "${Telephony.Sms.DATE} DESC").forEach { message ->
             if (message.threadId in spamIds) return@forEach
             val code = OtpDetector.detect(message.body) ?: return@forEach
-            if (otpRecordDao.get(message.id) == null) {
-                otpRecordDao.upsert(
-                    OtpRecordEntity(
-                        message.id,
-                        code,
-                        message.address,
-                        message.date,
-                        expiresAt = message.date + OtpRecordEntity.EXPIRATION_MS,
-                    ),
-                )
+            val expiry = message.date + DeliveryOtpPolicy.retentionMs(message.body)
+            if (expiry <= now) return@forEach
+            val existing = otpRecordDao.get(message.id)
+            if (existing == null) {
+                otpRecordDao.upsert(OtpRecordEntity(message.id, code, message.address, message.date, expiresAt = expiry))
+            } else if (existing.sender == message.address && existing.detectedAt == message.date &&
+                expiry > (existing.expiresAt ?: existing.detectedAt + OtpRecordEntity.EXPIRATION_MS)) {
+                // Extend older delivery records without resetting dismissal, correction or copy state.
+                otpRecordDao.extendExpiry(existing.messageId, existing.sender, existing.detectedAt, expiry)
             }
         }
     }
@@ -291,7 +307,8 @@ class SmsRepository @Inject constructor(
     fun isRecycleBinEnabled(): Boolean = recycleBin.isEnabled()
 
     suspend fun setMessagePinned(messageId: Long, pinned: Boolean) {
-        messageMetadataDao.upsert(MessageMetadataEntity(messageId, pinned))
+        if (pinned) messageMetadataDao.upsert(MessageMetadataEntity(messageId, true))
+        else messageMetadataDao.delete(listOf(messageId))
     }
 
     suspend fun markThreadRead(threadId: Long, read: Boolean) = withContext(Dispatchers.IO) {
@@ -319,8 +336,16 @@ class SmsRepository @Inject constructor(
 
     suspend fun deleteThreads(threadIds: List<Long>) = withContext(Dispatchers.IO) {
         if (threadIds.isEmpty()) return@withContext
+        val requested = threadIds.toSet()
+        val pinnedSms = messageMetadataDao.observeAll().first()
+            .filter { it.pinned && it.messageId >= 0 }
+            .mapNotNull { readById(it.messageId) }
+            .filter { it.threadId in requested }.map { it.id }
         recycleBin.deleteThreads(threadIds)
-        threadIds.forEach { thread -> mmsStore.read(thread).forEach { mmsStore.delete(it.id) } }
+        val deletedMms = threadIds.distinct().flatMap { thread -> mmsStore.read(thread).mapNotNull { if (mmsStore.delete(it.id)) it.id else null } }
+        val deletedSms = pinnedSms.filter { readById(it) == null }
+        (deletedSms + deletedMms).chunked(500).forEach { messageMetadataDao.delete(it) }
+        if (deletedSms.isNotEmpty() || deletedMms.isNotEmpty()) messageRevision.update { it + 1 }
         conversationMetadataDao.delete(threadIds)
     }
 
@@ -348,7 +373,8 @@ class SmsRepository @Inject constructor(
             Telephony.Sms.Inbox.CONTENT_URI, "${Telephony.Sms.THREAD_ID}=? AND ${Telephony.Sms.DATE}<=?",
             arrayOf(threadId.toString(), cutoff.toString()), null,
         ).mapNotNull { message ->
-            if (messageMetadataDao.get(message.id)?.pinned == true) return@mapNotNull null
+            if (DeliveryOtpPolicy.protectsOriginal(message.body) ||
+                messageMetadataDao.get(message.id)?.pinned == true) return@mapNotNull null
             val existing = otpRecordDao.get(message.id)
             if (existing?.dismissed == true) return@mapNotNull null
             val code = OtpDetector.detect(message.body) ?: return@mapNotNull null
@@ -359,7 +385,7 @@ class SmsRepository @Inject constructor(
     suspend fun expireOtps(moveMessages: Boolean, now: Long = System.currentTimeMillis()) = withContext(Dispatchers.IO) {
         if (moveMessages) {
             if (!com.example.messages.platform.DefaultSmsRole.isHeld(context) || !recycleBin.isEnabled()) return@withContext
-            otpRecordDao.expiredSources(now - OtpRecordEntity.EXPIRATION_MS).forEach { otp ->
+            otpRecordDao.expiredSources(now).forEach { otp ->
                 if (messageMetadataDao.get(otp.messageId)?.pinned != true) deleteOtpMessage(otp, requireRecovery = true)
             }
         }

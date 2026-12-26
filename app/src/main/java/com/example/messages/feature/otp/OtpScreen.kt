@@ -44,7 +44,8 @@ fun OtpScreen(bottomBarSpace: Dp = 0.dp, viewModel: OtpViewModel = hiltViewModel
             items(filtered, key = { it.messageId }) { otp ->
                 Card(colors = CardDefaults.cardColors(containerColor = AppColors.Surface), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text("OTP detected", color = AppColors.AccentGreen, style = MaterialTheme.typography.labelLarge)
+                        Text(if (otp.isDeliveryCode()) "Delivery / pickup code" else "OTP detected", color = AppColors.AccentGreen, style = MaterialTheme.typography.labelLarge)
+                        if (otp.isDeliveryCode()) Text("Code card kept for up to 7 days. Original SMS is not automatically deleted.", color = AppColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(otp.code, style = MaterialTheme.typography.headlineMedium)
                             FilledTonalButton(

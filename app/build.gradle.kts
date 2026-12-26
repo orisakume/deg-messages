@@ -10,7 +10,9 @@ plugins {
 
 val releaseSigningPropertiesFile = rootProject.file("keystore.properties")
 val unsignedRelease = providers.gradleProperty("unsignedRelease").map(String::toBoolean).getOrElse(false)
+val previewBuild = providers.gradleProperty("previewBuild").map(String::toBoolean).getOrElse(false)
 val playBundle = providers.gradleProperty("playBundle").map(String::toBoolean).getOrElse(false)
+require(!previewBuild || !playBundle) { "The isolated preview is a local APK, not a Play bundle." }
 val hasReleaseSigning = !unsignedRelease && releaseSigningPropertiesFile.isFile
 val releaseSigningProperties = Properties().apply {
     if (hasReleaseSigning) {
@@ -21,21 +23,22 @@ val releaseSigningProperties = Properties().apply {
 android {
     namespace = "com.example.messages"
     compileSdk = 37
-    ndkVersion = "28.2.13676358"
+    if (!previewBuild) ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = if (playBundle) "io.github.orisakume.degmessages" else "com.example.messages"
         minSdk = 29
         targetSdk = 37
         // Follow the version numbering rule in docs/RELEASE_SIGNING.md when bumping these values.
-        versionCode = 9
-        versionName = "2.3.3"
+        versionCode = 10
+        versionName = "2.3.4"
+        manifestPlaceholders["appLabel"] = "DEG Messages"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures { compose = true }
 
-    externalNativeBuild {
+    if (!previewBuild) externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "3.22.1"
@@ -46,8 +49,16 @@ android {
         abi {
             isEnable = !playBundle
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-            isUniversalApk = true
+            if (previewBuild) include("arm64-v8a") else include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            isUniversalApk = !previewBuild
+        }
+    }
+
+    buildTypes.named("debug") {
+        if (previewBuild) {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            manifestPlaceholders["appLabel"] = "DEG Messages Preview"
         }
     }
 
@@ -83,6 +94,13 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         // Project-built copies come first and let the release build extract matching symbols.
         jniLibs.pickFirsts += setOf("**/libandroidx.graphics.path.so", "**/libdatastore_shared_counter.so")
+    }
+}
+
+// The preview flag is deliberately debug-only; never create a release from native-toolchain opt-out.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        if (previewBuild) variant.enable = false
     }
 }
 

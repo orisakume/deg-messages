@@ -174,11 +174,11 @@ private fun OtpSettings() {
     val prefs = remember(context) { context.getSharedPreferences(OtpCleanupWorker.PREFS, Context.MODE_PRIVATE) }
     var moveMessages by remember(prefs) { mutableStateOf(prefs.getBoolean(OtpCleanupWorker.MOVE_MESSAGES, false)) }
     SettingsGroup("Verification cards") {
-        SettingsNote("OTP cards disappear after 24 hours or four copies.")
+        SettingsNote("Regular OTP cards disappear after 24 hours or four copies. Delivery and pickup code cards remain for up to seven days regardless of copies.")
     }
     SettingsGroup("Original messages") {
         SettingsToggle(
-            "Move expired OTP messages", "Move detected OTP texts to the Recycle Bin after 24 hours",
+            "Move expired OTP messages", "Move ordinary detected OTP texts to the Recycle Bin after 24 hours",
             SettingsDestination.Otp, moveMessages,
         ) { enabled ->
             moveMessages = enabled
@@ -186,7 +186,7 @@ private fun OtpSettings() {
             if (enabled) OtpCleanupWorker.enqueue(context)
         }
         SettingsDivider()
-        SettingsNote("Automatic cleanup requires the Recycle Bin and can run later if Android delays background work. For older texts, open a chat and choose Move expired OTPs from its menu.")
+        SettingsNote("Automatic cleanup excludes delivery and pickup codes, as well as pinned messages, and requires the Recycle Bin. Android may delay background work. For older texts, open a chat and choose Move expired OTPs from its menu.")
     }
 }
 

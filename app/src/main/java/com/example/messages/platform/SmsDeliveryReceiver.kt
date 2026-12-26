@@ -58,7 +58,7 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                             otp,
                             address,
                             timestamp,
-                            expiresAt = timestamp + OtpRecordEntity.EXPIRATION_MS,
+                            expiresAt = timestamp + com.example.messages.data.otp.DeliveryOtpPolicy.retentionMs(body),
                         ),
                     )
                 }

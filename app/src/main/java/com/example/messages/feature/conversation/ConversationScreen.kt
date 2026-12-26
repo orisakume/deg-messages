@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.TimerOff
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -88,6 +89,9 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun ConversationScreen(
     onBack: () -> Unit,
+    onFindInChat: (Long) -> Unit,
+    findResultId: Long?,
+    onFindResultConsumed: () -> Unit,
     onForward: (String, String?) -> Unit,
     onMessagesDeleted: (Long, Long?) -> Unit,
     actionOrder: List<MessageAction>,
@@ -183,6 +187,51 @@ internal fun ConversationScreen(
     }
 
     val newestFirst = remember(messages) { messages.asReversed() }
+    var pendingJump by rememberSaveable { mutableStateOf(viewModel.initialMessageId) }
+    var highlightedMessage by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(findResultId) {
+        if (findResultId != null) {
+            pendingJump = findResultId
+            onFindResultConsumed()
+        }
+    }
+    // Resolve the history page before scrolling. If the provider row was removed, do not jump to an unrelated row.
+    LaunchedEffect(pendingJump) {
+        val id = pendingJump ?: return@LaunchedEffect
+        val targetAvailable = try {
+            viewModel.prepareMessageJump(id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (!targetAvailable) {
+            pendingJump = null
+            scope.launch { snackbar.showSnackbar("This message is no longer available.") }
+        } else {
+            // A message can still disappear while the expanded page is loading.
+            delay(12_000)
+            if (pendingJump == id) {
+                pendingJump = null
+                scope.launch { snackbar.showSnackbar("Could not locate this message.") }
+            }
+        }
+    }
+    LaunchedEffect(newestFirst, pendingJump) {
+        val id = pendingJump ?: return@LaunchedEffect
+        val position = newestFirst.indexOfFirst { it.id == id }
+        if (position >= 0) {
+            listState.scrollToItem(position)
+            highlightedMessage = id
+            pendingJump = null
+        }
+    }
+    LaunchedEffect(highlightedMessage) {
+        if (highlightedMessage != null) {
+            delay(3000)
+            highlightedMessage = null
+        }
+    }
     var previousNewestId by remember { mutableStateOf<Long?>(null) }
     SideEffect {
         val newestId = newestFirst.firstOrNull()?.id
@@ -303,6 +352,7 @@ internal fun ConversationScreen(
                         Box {
                             IconButton(onClick = { menu = true }) { OverflowIcon("Conversation options") }
                             if (menu) ActionSheet("Conversation actions", buildList {
+                                add(SheetAction("Find in chat", Icons.Default.Search, tone = ActionTone.Teal) { onFindInChat(viewModel.threadId) })
                                 if (canReplyToSmsAddress(viewModel.address) && text.isNotBlank() && image == null && !sending) {
                                     add(SheetAction("Schedule", Icons.Default.Schedule, tone = ActionTone.Amber) {
                                         scheduleMessage(text, fromComposer = true)
@@ -440,7 +490,7 @@ internal fun ConversationScreen(
                         receivedSimLabel = if (message.type == Telephony.Sms.MESSAGE_TYPE_INBOX) receivedSimLabels[message.subscriptionId] else null,
                         pinned = message.id in pinnedIds,
                         textScale = textScale,
-                        selected = message.id in selected,
+                        selected = message.id in selected || message.id == highlightedMessage,
                         onClick = {
                             if (selected.isNotEmpty()) {
                                 if (message.id in selected) selected.remove(message.id) else selected.add(message.id)

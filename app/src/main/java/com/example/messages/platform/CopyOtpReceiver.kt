@@ -6,8 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import com.example.messages.core.database.OtpRecordDao
-import com.example.messages.feature.otp.isExpiredAt
-import com.example.messages.feature.otp.shouldRemoveOtpAfterCopy
+import com.example.messages.feature.otp.isVisibleAt
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +25,7 @@ class CopyOtpReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val record = dao.get(id) ?: return@launch
-                if (record.dismissed || record.isExpiredAt(System.currentTimeMillis()) || shouldRemoveOtpAfterCopy(record.copyCount)) return@launch
+                if (!record.isVisibleAt(System.currentTimeMillis())) return@launch
                 context.getSystemService(ClipboardManager::class.java)
                     ?.setPrimaryClip(sensitiveOtpClip(record.code))
                     ?: return@launch

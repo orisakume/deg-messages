@@ -35,6 +35,7 @@ class ConversationViewModel @Inject constructor(
     private val repository: SmsRepository,
 ) : ViewModel() {
     val threadId: Long = savedStateHandle.get<String>("threadId")?.toLongOrNull() ?: -1L
+    val initialMessageId: Long? = savedStateHandle.get<String>("messageId")?.toLongOrNull()
     val address: String = Uri.decode(savedStateHandle.get<String>("address").orEmpty())
     val recycleBinEnabled: Boolean get() = repository.isRecycleBinEnabled()
     private val mutableContactDetails = MutableStateFlow<ContactDetails?>(null)
@@ -50,6 +51,15 @@ class ConversationViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1f)
 
     private val historyLimit = MutableStateFlow(50)
+    // Grow the history once to include a requested old result, preserving the normal page size elsewhere.
+    suspend fun prepareMessageJump(messageId: Long): Boolean {
+        if (history.value?.messages?.any { it.id == messageId } == true) return true
+        val limit = com.example.messages.data.sms.MessageLookup.requiredHistoryLimit(repository.loadThread(threadId), messageId)
+            ?: return false
+        historyLimit.update { maxOf(it, limit) }
+        return true
+    }
+
     fun loadOlderMessages() { historyLimit.value += 50 }
 
     @OptIn(ExperimentalCoroutinesApi::class)

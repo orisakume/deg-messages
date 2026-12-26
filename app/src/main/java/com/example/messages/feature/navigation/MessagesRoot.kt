@@ -52,6 +52,7 @@ import com.example.messages.core.design.AppColors
 import com.example.messages.feature.conversation.ComposeScreen
 import com.example.messages.feature.conversation.ConversationScreen
 import com.example.messages.feature.inbox.InboxScreen
+import com.example.messages.feature.lookup.MessageLookupScreen
 import com.example.messages.feature.inbox.ConversationAction
 import com.example.messages.feature.conversation.MessageAction
 import com.example.messages.core.design.restoreActionOrder
@@ -199,6 +200,7 @@ private fun MessagesNavigation(openThreadId: Long, openAddress: String, onOpenTa
                         },
                         onOpenRecycleBin = { openPage("recycle_bin") },
                         onOpenSpam = { openPage("spam") },
+                        onOpenPinnedMessages = { openPage("pinned_messages") },
                         showCategories = showChatCategories,
                         actionOrder = conversationActionOrder,
                         bottomBarSpace = bottomBarSpace,
@@ -208,12 +210,17 @@ private fun MessagesNavigation(openThreadId: Long, openAddress: String, onOpenTa
                 }
             }
             composable(
-                route = "conversation/{threadId}/{address}",
-                arguments = listOf(navArgument("threadId") { type = NavType.StringType }, navArgument("address") { type = NavType.StringType }),
+                route = "conversation/{threadId}/{address}?messageId={messageId}",
+                arguments = listOf(navArgument("threadId") { type = NavType.StringType }, navArgument("address") { type = NavType.StringType },
+                    navArgument("messageId") { type = NavType.StringType; defaultValue = "" }),
             ) { entry ->
+                val findResult by entry.savedStateHandle.getStateFlow<Long?>("findResultId", null).collectAsStateWithLifecycle()
                 ConversationScreen(
+                    findResultId = findResult,
+                    onFindResultConsumed = { entry.savedStateHandle["findResultId"] = null },
                     actionOrder = messageActionOrder,
                     onBack = { navController.popBackStack() },
+                    onFindInChat = { threadId -> openPage("find_in_chat/$threadId") },
                     onForward = { text, image ->
                         forwardedText = text
                         forwardedImage = image
@@ -241,6 +248,22 @@ private fun MessagesNavigation(openThreadId: Long, openAddress: String, onOpenTa
                         navController.navigate("conversation/$threadId/${Uri.encode(address)}") {
                             popUpTo("compose?recipient={recipient}") { inclusive = true }
                         }
+                    },
+                )
+            }
+            composable("pinned_messages") {
+                MessageLookupScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpen = { message -> openPage("conversation/${message.threadId}/${Uri.encode(message.address.ifBlank { " " })}?messageId=${message.id}") },
+                )
+            }
+            composable("find_in_chat/{threadId}", arguments = listOf(navArgument("threadId") { type = NavType.StringType })) {
+                MessageLookupScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpen = { message ->
+                        // Return the result to the existing conversation (keeps an unfinished draft).
+                        navController.previousBackStackEntry?.savedStateHandle?.set("findResultId", message.id)
+                        navController.popBackStack()
                     },
                 )
             }

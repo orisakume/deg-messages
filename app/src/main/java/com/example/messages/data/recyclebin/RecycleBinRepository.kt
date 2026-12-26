@@ -38,6 +38,8 @@ class RecycleBinRepository @Inject constructor(
         if (message.originalMessageId != otp.messageId || message.address != otp.sender ||
             message.date != otp.detectedAt || message.type != Telephony.Sms.MESSAGE_TYPE_INBOX
         ) return@withContext false
+        // Re-check the canonical provider body at the deletion boundary on both automatic and manual expiry flows.
+        if (requireRecovery && com.example.messages.data.otp.DeliveryOtpPolicy.protectsOriginal(message.body)) return@withContext false
         deleteSmsRows(listOf(message), recoverable).isNotEmpty()
     }
 
@@ -102,7 +104,7 @@ class RecycleBinRepository @Inject constructor(
             val restored = context.contentResolver.insert(Telephony.Sms.CONTENT_URI, values)
                 ?: error("Android could not restore one or more messages.")
             val newId = ContentUris.parseId(restored)
-            otpDao.retarget(record.originalMessageId, newId, System.currentTimeMillis() - OtpRecordEntity.EXPIRATION_MS)
+            otpDao.retarget(record.originalMessageId, newId, System.currentTimeMillis())
             dao.delete(listOf(record.id))
         }
     }

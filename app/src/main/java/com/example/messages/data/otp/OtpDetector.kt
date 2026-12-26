@@ -2,7 +2,7 @@ package com.example.messages.data.otp
 
 /** Local, conservative OTP candidate extraction. Never logs or uploads message text. */
 object OtpDetector {
-    private const val LABEL = """\b(?:otp|one[- ]time (?:password|code)|verification code|verify code|authentication code|auth code|passcode|log[- ]?in code|sign[- ]?in code|security code)\b"""
+    private const val LABEL = """\b(?:delivery\s+(?:(?:confirmation|verification)\s+)?(?:code|pin)|pickup\s+(?:code|pin)|pick-up\s+(?:code|pin)|handover\s+(?:code|pin)|otp|one[- ]time (?:password|code)|verification code|verify code|authentication code|auth code|passcode|log[- ]?in code|sign[- ]?in code|security code)\b"""
     private const val VALUE = """\b([A-Z0-9]{4,10})\b"""
     private const val NUMERIC_CODE = """\b([0-9]{4}|[0-9]{6}|[0-9]{8})\b"""
     private val candidates = listOf(

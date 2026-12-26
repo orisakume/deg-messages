@@ -92,6 +92,7 @@ internal fun InboxScreen(
     onComposeToNumber: (String) -> Unit,
     onOpenRecycleBin: () -> Unit,
     onOpenSpam: () -> Unit,
+    onOpenPinnedMessages: () -> Unit,
     actionOrder: List<ConversationAction>,
     showCategories: Boolean = true,
     bottomBarSpace: Dp = 0.dp,
@@ -438,6 +439,7 @@ internal fun InboxScreen(
             showArchived = !showArchived
             selected.clear()
         },
+        SheetAction("Pinned messages", Icons.Default.PushPin, tone = ActionTone.Amber, invoke = onOpenPinnedMessages),
         SheetAction("Spam", Icons.Default.Report, tone = ActionTone.Rose, invoke = onOpenSpam),
         SheetAction("Recycle Bin", Icons.Default.DeleteOutline, tone = ActionTone.Amber, invoke = onOpenRecycleBin),
     )) { showMenu = false }

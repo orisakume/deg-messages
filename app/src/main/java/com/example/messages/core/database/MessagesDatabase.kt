@@ -122,14 +122,20 @@ interface OtpRecordDao {
     """)
     fun observeAll(): Flow<List<OtpRecordEntity>>
     @Query("""
-        SELECT * FROM otp_records WHERE dismissed = 0 AND detectedAt <= :cutoff
+        SELECT * FROM otp_records WHERE dismissed = 0 AND COALESCE(expiresAt, detectedAt + 86400000) <= :now
         AND NOT EXISTS (SELECT 1 FROM deleted_items WHERE originalMessageId = otp_records.messageId)
     """)
-    suspend fun expiredSources(cutoff: Long): List<OtpRecordEntity>
+    suspend fun expiredSources(now: Long): List<OtpRecordEntity>
     @Query("SELECT * FROM otp_records WHERE messageId = :messageId")
     suspend fun get(messageId: Long): OtpRecordEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(record: OtpRecordEntity)
+    @Query("""
+        UPDATE otp_records SET expiresAt = :expiry
+        WHERE messageId = :messageId AND sender = :sender AND detectedAt = :detectedAt
+        AND COALESCE(expiresAt, detectedAt + 86400000) < :expiry
+    """)
+    suspend fun extendExpiry(messageId: Long, sender: String, detectedAt: Long, expiry: Long)
     @Query("DELETE FROM otp_records WHERE messageId IN (:messageIds)")
     suspend fun delete(messageIds: List<Long>)
     @Query("DELETE FROM otp_records WHERE COALESCE(expiresAt, detectedAt + 86400000) <= :now")
@@ -144,10 +150,10 @@ interface OtpRecordDao {
     suspend fun correct(messageId: Long, code: String)
     @Query("""
         UPDATE otp_records SET messageId = :newId,
-        dismissed = CASE WHEN detectedAt <= :expiredCutoff THEN 1 ELSE dismissed END
+        dismissed = CASE WHEN COALESCE(expiresAt, detectedAt + 86400000) <= :now THEN 1 ELSE dismissed END
         WHERE messageId = :oldId
     """)
-    suspend fun retarget(oldId: Long, newId: Long, expiredCutoff: Long)
+    suspend fun retarget(oldId: Long, newId: Long, now: Long)
 }
 
 @Dao
