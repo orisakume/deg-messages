@@ -55,11 +55,9 @@ android {
     }
 
     buildTypes.named("debug") {
-        if (previewBuild) {
-            applicationIdSuffix = ".preview"
-            versionNameSuffix = "-preview"
-            manifestPlaceholders["appLabel"] = "DEG Messages Preview"
-        }
+        applicationIdSuffix = if (previewBuild) ".preview" else ".debug"
+        versionNameSuffix = if (previewBuild) "-preview" else "-debug"
+        manifestPlaceholders["appLabel"] = if (previewBuild) "DEG Messages Preview" else "DEG Messages Debug"
     }
 
     buildTypes.named("release") {

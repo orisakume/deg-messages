@@ -9,6 +9,18 @@ DEG Messages is a native Android messaging app built with Kotlin and Jetpack Com
 - **Security hardening.** Notification taps use a private entry point, file pickers require Android access grants, backup imports and media have validation limits, and dedicated OTP copy actions use Android’s sensitive clipboard flag.
 - **Offline sender logos and highlights.** Chats use bundled sender artwork and highlight OTPs, links, numbers, email addresses, and rupee amounts. [Brand directory and artwork sources](docs/BRAND_LOGOS.md)
 
+## Installing and updating
+
+Install DEG Messages from Orion Store or the [official GitHub releases](https://github.com/orisakume/deg-messages/releases/latest). The universal GitHub APK works across supported architectures. Official GitHub and Orion Store APKs use the same release signing identity for in-place updates.
+
+If Orion Store says the update cannot install over your current copy, you may have an older debug or third-party build signed with a different certificate. Android requires the installed copy to be removed before you can switch signing identities for the same package.
+
+1. In your current copy, open **Settings → Backup and restore → Create backup**. Save the file somewhere you can still access after uninstalling, such as Documents, and verify you can find it.
+2. Uninstall the old copy and install DEG Messages from Orion Store or GitHub.
+3. Set DEG Messages as your default SMS app, then open **Settings → Backup and restore → Restore backup** and select the file.
+
+The backup covers SMS and outgoing photos. App settings and other app-private data are outside its scope. Keep the backup private because it contains readable message data.
+
 ## Screenshots
 
 Chats, Conversation, and OTPs were captured from the 2.3.3 app on an Android emulator with synthetic senders and messages. Settings was captured on a Samsung Galaxy A55.
@@ -61,7 +73,7 @@ Use Android Studio or JDK 17 with Android SDK 37, NDK 28.2.13676358, and CMake 3
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-The universal debug APK is at `app/build/outputs/apk/debug/app-universal-debug.apk`. GitHub APKs use `com.example.messages`. The Play bundle uses `io.github.orisakume.degmessages`. Version 2.3.3 uses version code `9` for both. See [Release signing](docs/RELEASE_SIGNING.md) for signing and local release builds.
+The universal debug APK is at `app/build/outputs/apk/debug/app-universal-debug.apk`. GitHub APKs use `com.example.messages`. The Play bundle uses `io.github.orisakume.degmessages`. Local debug APKs use `com.example.messages.debug` by default and can be installed alongside the official release. See [Release signing](docs/RELEASE_SIGNING.md) for signing and local release builds.
 
 See the [test matrix](docs/TEST_MATRIX.md) for verified flows and coverage limits.
 
