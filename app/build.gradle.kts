@@ -30,8 +30,8 @@ android {
         minSdk = 29
         targetSdk = 37
         // Follow the version numbering rule in docs/RELEASE_SIGNING.md when bumping these values.
-        versionCode = 10
-        versionName = "2.3.4"
+        versionCode = 11
+        versionName = "2.3.6"
         manifestPlaceholders["appLabel"] = "DEG Messages"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
